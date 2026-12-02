@@ -1,0 +1,7 @@
+Question: Look up Techiman on Wikipedia. If I sell 12 bags of maize at GHS 230 each, how much do I earn?
+
+--- Step 1 ---
+API error: RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {"error":{"message":"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01m7t4dpyteeetavwdb4wdw8ht` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6295, Requested 2540. Please try again in 6.262499999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}
+
+
+[status: api_error | total tokens: 0]

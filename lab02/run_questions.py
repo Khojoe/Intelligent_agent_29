@@ -27,13 +27,21 @@ QUESTIONS = [
      "rice 4 bags 185 oil 3 times 95 from 1200 left??"),
 ]
 
+PAUSE_SECONDS = 60   # the free Groq tier allows about 8,000 tokens per minute
+
 if __name__ == "__main__":
     if not MODEL:
         print("Error: LLM_MODEL is missing. Copy .env.example to .env and set it.")
         sys.exit(1)
-    for label, question in QUESTIONS:
+    # python run_questions.py      -> all questions
+    # python run_questions.py 3    -> only question 3 (numbering starts at 1)
+    chosen = [int(a) for a in sys.argv[1:]] or list(range(1, len(QUESTIONS) + 1))
+    for i in chosen:
+        label, question = QUESTIONS[i - 1]
         print("\n" + "=" * 70)
-        print(f"TEST: {label}")
+        print(f"TEST {i}: {label}")
         print("=" * 70)
         run_agent(question)
-        time.sleep(2)  # be gentle with the free-tier rate limit
+        if i != chosen[-1]:
+            print(f"\n(pausing {PAUSE_SECONDS}s to respect the free-tier limit)")
+            time.sleep(PAUSE_SECONDS)

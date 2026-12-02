@@ -1,0 +1,7 @@
+Question: What is the capital of the Bono East Region? If a trotro fare there is GHS 45 one way, what do 3 people pay for a return trip?
+
+--- Step 1 ---
+API error: RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {"error":{"message":"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01m7t4dpyteeetavwdb4wdw8ht` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6566, Requested 2547. Please try again in 8.3475s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}
+
+
+[status: api_error | total tokens: 0]

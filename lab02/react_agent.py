@@ -4,7 +4,9 @@ Loop: the model writes a Thought and an Action; our code runs the tool and
 sends back an Observation; repeat until the action is `finish` or max_steps.
 """
 import os
+import re
 import sys
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -17,6 +19,14 @@ from tools import TOOLS
 load_dotenv()
 MODEL = os.getenv("LLM_MODEL")
 EVIDENCE_DIR = Path(__file__).resolve().parent / "evidence"
+
+# Settings for the model call. If the provider rejects the default call,
+# run probe_model.py: it shows which combination works. Then edit these two.
+USE_STOP = True      # pass stop=["Observation:"] to the model
+# max_tokens caps each reply. The free Groq tier limits tokens per minute and
+# counts the tokens you REQUEST, so a cap leaves room for more calls.
+LLM_OPTIONS = {"max_tokens": 1000}
+SLEEP = time.sleep   # replaced by a fake in tests
 
 DEFAULT_QUESTION = (
     "I have GHS 1,200. I want 4 bags of rice at GHS 185 each and "
@@ -42,6 +52,76 @@ def save_trace(lines):
     return path
 
 
+# Two kinds of transport problem, each with its own small retry budget. Neither
+# uses up the agent's max_steps:
+#  - a rate limit: wait the time the provider asks for, then retry
+#  - a rejected reply (a native function call, or text the provider cannot
+#    parse): retry with a reminder
+RECOVERABLE = ("tool_use_failed", "output_parse_failed")
+MAX_PROVIDER_RETRIES = 3
+MAX_RATE_LIMIT_RETRIES = 4
+
+
+def _is_rate_limit(err):
+    return type(err).__name__ == "RateLimitError" or "rate_limit" in str(err).lower()
+
+
+def _retry_after(err):
+    """Seconds to wait, read from the provider's message (capped at 60)."""
+    text = str(err)
+    if re.search(r"try again in \d+m[\d.]", text):      # e.g. 1m5.3s: just wait a minute
+        return 60
+    m = re.search(r"try again in ([\d.]+)\s*(ms|s)", text)
+    if not m:
+        return 20
+    secs = float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)
+    return min(secs + 1, 60)
+
+
+def call_model(llm, messages, emit):
+    """Call the model, coping with rate limits and rejected replies.
+
+    The reminder is added to the retry only, so it never enters the saved
+    conversation history. Anything else is raised to the caller.
+    """
+    attempt_messages = messages
+    rejections = rate_waits = 0
+    while True:
+        # stop=["Observation:"] stops the model from inventing its own
+        # observations: only our code may supply those.
+        kwargs = dict(model=MODEL, messages=attempt_messages,
+                      temperature=0, **LLM_OPTIONS)
+        if USE_STOP:
+            kwargs["stop"] = ["Observation:"]
+        try:
+            return llm(**kwargs)
+        except Exception as err:
+            if _is_rate_limit(err) and rate_waits < MAX_RATE_LIMIT_RETRIES:
+                rate_waits += 1
+                wait = _retry_after(err)
+                emit(f"[rate limit reached; waiting {wait:.0f}s, wait "
+                     f"{rate_waits} of {MAX_RATE_LIMIT_RETRIES}]")
+                SLEEP(wait)
+                continue
+            if (any(code in str(err) for code in RECOVERABLE)
+                    and rejections < MAX_PROVIDER_RETRIES):
+                rejections += 1
+                emit(f"[provider rejected the reply; retry {rejections} of "
+                     f"{MAX_PROVIDER_RETRIES} with a reminder]")
+                # Worded about the NEXT reply: earlier wording ("your last reply
+                # was rejected") made the model repeat its previous step.
+                reminder = (
+                    f"System notice ({rejections}): the response being generated "
+                    "was not accepted by the server. Write your next reply as "
+                    "plain text only, exactly: Thought / Action / Action Input. "
+                    "You cannot call functions. Do not repeat earlier steps: "
+                    "continue from the latest Observation."
+                )
+                attempt_messages = messages + [{"role": "user", "content": reminder}]
+                continue
+            raise
+
+
 def run_agent(question, max_steps=6, llm=completion, save=True):
     """Run the loop. Never raises: always returns a result dictionary.
 
@@ -58,6 +138,7 @@ def run_agent(question, max_steps=6, llm=completion, save=True):
         {"role": "system", "content": build_system_prompt()},
         {"role": "user", "content": question},
     ]
+    emit(f"Model: {MODEL}")
     emit(f"Question: {question}\n")
 
     status, answer, total_tokens = "max_steps", None, 0
@@ -65,28 +146,16 @@ def run_agent(question, max_steps=6, llm=completion, save=True):
     for step in range(1, max_steps + 1):
         emit(f"--- Step {step} ---")
         try:
-            # stop=["Observation:"] stops the model from inventing its own
-            # observations: only our code may supply those.
-            resp = llm(model=MODEL, messages=messages,
-                       temperature=0, stop=["Observation:"])
+            resp = call_model(llm, messages, emit)
         except Exception as err:
-            if "tool_use_failed" in str(err):
-                # The model tried to call a function natively instead of
-                # writing ReAct text. Recoverable: tell it and let it retry.
-                emit("Provider rejected the reply: the model tried to call a "
-                     "function instead of writing text.")
-                note = ("Your last reply was rejected because you tried to call "
-                        "a function. You cannot call functions. Reply only in "
-                        "plain text: Thought / Action / Action Input.")
-                emit(f"Observation: {note}")
-                messages.append({"role": "user", "content": f"Observation: {note}"})
-                continue
-            # Anything else (rate limit, network, bad key) ends the run cleanly.
+            # Not recoverable: rate limit, network, bad key, or too many
+            # provider rejections. End the run cleanly.
             emit(f"API error: {type(err).__name__}: {err}")
             status = "api_error"
             break
 
         reply = (resp.choices[0].message.content or "").strip()
+        reply = reply.split("Observation:")[0].strip()  # never keep an invented one
         usage = getattr(resp, "usage", None)
         total_tokens += getattr(usage, "total_tokens", 0) or 0
 

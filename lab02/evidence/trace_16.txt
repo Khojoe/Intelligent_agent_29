@@ -1,0 +1,17 @@
+Question: Look up Techiman on Wikipedia. If I sell 12 bags of maize at GHS 230 each, how much do I earn?
+
+--- Step 1 ---
+[provider rejected the reply; retry 1 of 3 with a reminder]
+(empty reply)
+Observation: Your reply could not be parsed. Reply in exactly this format:
+Thought: <your reasoning>
+Action: <calculator | wiki_lookup | finish>
+Action Input: <input>
+--- Step 2 ---
+[rate limit reached; waiting 4s, retry 1 of 3]
+[provider rejected the reply; retry 2 of 3 with a reminder]
+[rate limit reached; waiting 4s, retry 3 of 3]
+API error: BadRequestError: litellm.BadRequestError: GroqException - {"error":{"message":"Tool choice is none, but model called a tool","type":"invalid_request_error","code":"tool_use_failed","failed_generation":"{\"name\": \"assistant\", \"arguments\": {\"Thought\":\"I need to look up Techiman on Wikipedia first.\",\"Action\":\"wiki_lookup\",\"Action Input\":\"Techiman\"}}"}}
+
+
+[status: api_error | total tokens: 934]
