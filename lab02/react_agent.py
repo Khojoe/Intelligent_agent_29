@@ -69,7 +69,19 @@ def run_agent(question, max_steps=6, llm=completion, save=True):
             # observations: only our code may supply those.
             resp = llm(model=MODEL, messages=messages,
                        temperature=0, stop=["Observation:"])
-        except Exception as err:  # rate limit, network, bad key, ...
+        except Exception as err:
+            if "tool_use_failed" in str(err):
+                # The model tried to call a function natively instead of
+                # writing ReAct text. Recoverable: tell it and let it retry.
+                emit("Provider rejected the reply: the model tried to call a "
+                     "function instead of writing text.")
+                note = ("Your last reply was rejected because you tried to call "
+                        "a function. You cannot call functions. Reply only in "
+                        "plain text: Thought / Action / Action Input.")
+                emit(f"Observation: {note}")
+                messages.append({"role": "user", "content": f"Observation: {note}"})
+                continue
+            # Anything else (rate limit, network, bad key) ends the run cleanly.
             emit(f"API error: {type(err).__name__}: {err}")
             status = "api_error"
             break
