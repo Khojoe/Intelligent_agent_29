@@ -1,0 +1,10 @@
+Question: rice 4 bags 185 oil 3 times 95 from 1200 left??
+
+--- Step 1 ---
+[provider rejected the reply; retry 1 of 3 with a reminder]
+[rate limit reached; waiting 8s, retry 2 of 3]
+[provider rejected the reply; retry 3 of 3 with a reminder]
+API error: RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {"error":{"message":"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01m7t4dpyteeetavwdb4wdw8ht` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7543, Requested 816. Please try again in 2.6925s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}
+
+
+[status: api_error | total tokens: 0]

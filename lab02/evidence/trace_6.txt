@@ -1,0 +1,16 @@
+Question: I have GHS 1,200. I want 4 bags of rice at GHS 185 each and 3 gallons of oil at GHS 95 each. How much will I have left?
+
+--- Step 1 ---
+Provider rejected the reply (function call or unparseable output).
+Observation: Your last reply was rejected. You cannot call functions. Reply only in plain text, exactly: Thought / Action / Action Input.
+--- Step 2 ---
+Provider rejected the reply (function call or unparseable output).
+Observation: Your last reply was rejected. You cannot call functions. Reply only in plain text, exactly: Thought / Action / Action Input.
+--- Step 3 ---
+Provider rejected the reply (function call or unparseable output).
+Observation: Your last reply was rejected. You cannot call functions. Reply only in plain text, exactly: Thought / Action / Action Input.
+--- Step 4 ---
+API error: RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {"error":{"message":"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01m7t4dpyteeetavwdb4wdw8ht` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7566, Requested 2650. Please try again in 16.62s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}
+
+
+[status: api_error | total tokens: 0]
