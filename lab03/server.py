@@ -1,94 +1,93 @@
-"""Lab 3: pharmacy stock MCP server.
-Read tools (percepts): check_stock, search_items, list_expiring
-Write tool (actuator): record_sale
-Run from inside lab03/ so the data path resolves.
+"""Lab 3: MCP server for the pharmacy stock assistant.
+
+Read tools (percepts):  check_stock, search_items, list_expiring, quote_price
+Write tool (action):    record_sale
+
+The model never sees this code. It sees each tool's NAME, DOCSTRING and
+ARGUMENT TYPES, so the docstrings below are part of the prompt. All the real
+logic and safety checks live in stock_data.py.
+
+Run from anywhere:  python server.py
+Inspect:            npx @modelcontextprotocol/inspector python server.py
 """
-import csv
-from datetime import date, timedelta
 from mcp.server.fastmcp import FastMCP
 
+import stock_data as sd
+
 mcp = FastMCP("pharmacy-stock")
-DATA = "data/pharmacy_stock.csv"
-FIELDS = ["item", "strength", "form", "quantity", "unit_price_ghs", "expiry_date"]
 
 
-def load():
-    with open(DATA, newline="") as f:
-        return list(csv.DictReader(f))
-
-
-def save(rows):
-    with open(DATA, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        w.writeheader()
-        w.writerows(rows)
-
-
-# ---------- READ TOOLS (percepts) ----------
-
+# ------------------------------------------------------------- read tools
 @mcp.tool()
-def check_stock(item: str, strength: str = "") -> list[dict]:
-    """Return stock rows whose item name contains `item` (and strength, if given).
-    Use for questions like 'Do we have amoxicillin 500mg?'. Each row has item,
-    strength, form, quantity (packs in stock), unit_price_ghs and expiry_date."""
-    rows = [r for r in load() if item.lower() in r["item"].lower()]
-    if strength:
-        rows = [r for r in rows if strength.lower() in r["strength"].lower()]
-    return rows
+def check_stock(item: str, strength: str = "") -> dict:
+    """Look up how many packs of a medicine are in stock, with price and expiry.
+
+    Use for questions like "Do we have amoxicillin 500mg?" or "How many
+    paracetamol packs are left?". `item` is the medicine name (for example
+    "amoxicillin"). Use the full medicine name as it is
+    written in stock ("Oral Rehydration Salts", not "ORS"): never an
+    abbreviation or brand nickname. `strength` is optional (for example "500mg"); pass it
+    whenever the user gives one. Returns the matching rows, or a message if
+    nothing matches. This only reads data and changes nothing.
+    """
+    return sd.check_stock(item, strength)
 
 
 @mcp.tool()
-def search_items(query: str) -> list[dict]:
-    """Free-text search across item name, strength and form (e.g. 'syrup',
-    'antibiotic name', 'tablet'). Use when the user does not name one exact drug.
-    Returns matching rows."""
-    q = query.lower()
-    return [r for r in load()
-            if q in r["item"].lower() or q in r["strength"].lower() or q in r["form"].lower()]
+def search_items(query: str) -> dict:
+    """Search the stock list by a single word.
+
+    If an exact name is not found by another tool, use this with a single
+    word of the full name (for example "rehydration", not "ORS"). Also use it when the user is browsing rather than asking about one specific
+    medicine, for example "what syrups do we have?" (query "syrup") or
+    "anything for pain" (query a likely medicine name). The query is matched
+    against the item name, strength and form. Returns matching rows.
+    This only reads data and changes nothing.
+    """
+    return sd.search_items(query)
 
 
 @mcp.tool()
-def list_expiring(days: int) -> list[dict]:
-    """List items that expire within the next `days` days (days must be a whole
-    number, e.g. 60). Items already expired are included. Use for 'Which items
-    expire within 60 days?'."""
-    limit = date.today() + timedelta(days=days)
-    return [r for r in load() if date.fromisoformat(r["expiry_date"]) <= limit]
+def list_expiring(days: int) -> dict:
+    """List items that expire within a number of days from today.
 
+    Use for questions like "which items expire within 60 days?". `days` is a
+    whole number, 0 or more. Results are sorted soonest first. Items that have
+    ALREADY expired are included with a negative days_left. This only reads
+    data and changes nothing.
+    """
+    return sd.list_expiring(days)
 
-# ---------- WRITE TOOL (actuator) ----------
 
 @mcp.tool()
-def record_sale(item: str, strength: str, qty: int) -> dict:
-    """RECORD A SALE: permanently reduces stock of ONE specific item by `qty` packs.
-    Only call when the user clearly asks to sell/record a sale. `item` and `strength`
-    must identify exactly one stock row (check with check_stock first if unsure).
-    `qty` must be a positive whole number. Returns ok=True on success, or ok=False
-    with a message explaining why the sale was refused."""
-    if qty <= 0:
-        return {"ok": False, "message": f"Refused: quantity must be positive (got {qty})."}
+def quote_price(item: str, strength: str = "", qty: int = 1) -> dict:
+    """Work out the price of a number of packs of ONE medicine.
 
-    rows = load()
-    matches = [r for r in rows
-               if item.lower() in r["item"].lower()
-               and strength.lower() in r["strength"].lower()]
-    if not matches:
-        return {"ok": False, "message": f"Refused: no stock row matches '{item} {strength}'."}
-    if len(matches) > 1:
-        names = [f"{r['item']} {r['strength']} ({r['form']})" for r in matches]
-        return {"ok": False, "message": f"Refused: '{item} {strength}' is ambiguous: {names}. Be more specific."}
+    Use for questions like "what do 2 packs of paracetamol cost?". Always use
+    this tool for prices instead of multiplying yourself. Use the full medicine
+    name as written in stock, not an abbreviation (if a name is not found, call
+    search_items with ONE word from the full name, then retry). `qty` is the number
+    of packs (a whole number above 0). If more than one item matches, the
+    result lists the candidates: ask the user which one they mean. This only
+    reads data and changes nothing.
+    """
+    return sd.quote_price(item, strength, qty)
 
-    row = matches[0]
-    have = int(row["quantity"])
-    if qty > have:
-        return {"ok": False, "message": f"Refused: only {have} packs of {row['item']} {row['strength']} in stock, cannot sell {qty}."}
-    if date.fromisoformat(row["expiry_date"]) < date.today():
-        return {"ok": False, "message": f"Refused: {row['item']} {row['strength']} has expired ({row['expiry_date']})."}
 
-    row["quantity"] = str(have - qty)
-    save(rows)
-    total = round(qty * float(row["unit_price_ghs"]), 2)
-    return {"ok": True, "message": f"Sold {qty} x {row['item']} {row['strength']}. Total GHS {total}. Remaining: {row['quantity']}."}
+# ------------------------------------------------------------- write tool
+@mcp.tool()
+def record_sale(item: str, strength: str = "", qty: int = 1) -> dict:
+    """Record a sale and REDUCE the stock. This changes real data.
+
+    Call this ONLY when the user explicitly asks to record or sell something
+    ("sell 2 packs of ...", "record a sale of ..."). Never call it to answer a
+    question, to check a price or to test. Give the exact `item`, `strength`
+    and a whole-number `qty` above 0. The tool refuses if the quantity is not
+    positive, the item is ambiguous, the item has expired, or there is not
+    enough stock, and it then changes nothing. Pass the tool's message on to
+    the user as it is.
+    """
+    return sd.record_sale(item, strength, qty)
 
 
 if __name__ == "__main__":
