@@ -11,6 +11,7 @@ venv/
 # Chroma vector stores (rebuild with ingest.py)
 db/
 **/db/
+db_*/
 
 # n8n local data and Node
 .n8n/
